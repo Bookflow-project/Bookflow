@@ -13,6 +13,7 @@ from kivy.uix.filechooser import FileChooserListView
 from kivy.clock import Clock
 from kivy.animation import Animation
 from kivy.core.window import Window
+from kivy.uix.label import Label
 
 from database import DBManager
 from core import BookParserFactory, BaseMuPDFBook
@@ -49,12 +50,21 @@ class LoginScreen(Screen):
 
 class RegisterScreen(Screen):
     def do_register(self):
-        email = self.email_input.text
-        login = self.login_input.text
+        email = self.email_input.text.strip()
+        login = self.login_input.text.strip()
         password = self.pass_input.text
-        if not login or not password:
-            self.error_label.text = "Заполните поля"
+
+        # UX Улучшение: Валидация форм (Form Validation)
+        if not email or not login or not password:
+            self.error_label.text = "Ошибка: Заполните все поля"
             return
+        if "@" not in email or "." not in email:
+            self.error_label.text = "Ошибка: Неверный формат Email"
+            return
+        if len(password) < 4:
+            self.error_label.text = "Ошибка: Пароль должен быть от 4 символов"
+            return
+
         success, result = db.register_user(email, login, password)
         if success:
             _, uid = db.login_user(login, password)
@@ -105,6 +115,28 @@ class BookItem(BoxLayout):
         app.root.current = 'reader'
 
     def delete_book(self):
+        # UX Улучшение: Защита от случайного удаления (Confirmation Dialog)
+        content = BoxLayout(orientation='vertical', padding=10, spacing=10)
+        content.add_widget(Label(text='Удалить эту книгу из библиотеки?'))
+
+        btn_layout = BoxLayout(size_hint_y=None, height=40, spacing=10)
+        btn_yes = Button(text='Да, удалить', background_normal='', background_color=(0.9, 0.3, 0.3, 1))
+        btn_no = Button(text='Отмена', background_normal='', background_color=(0.5, 0.5, 0.5, 1))
+
+        btn_layout.add_widget(btn_yes)
+        btn_layout.add_widget(btn_no)
+        content.add_widget(btn_layout)
+
+        self.popup = Popup(title='Подтверждение', content=content,
+                           size_hint=(None, None), size=(350, 180),
+                           title_align='center')
+
+        btn_yes.bind(on_release=self._confirm_delete)
+        btn_no.bind(on_release=self.popup.dismiss)
+        self.popup.open()
+
+    def _confirm_delete(self, instance):
+        self.popup.dismiss()
         db.delete_book(self.book_id)
         App.get_running_app().root.get_screen('library').load_books(force=True)
 
@@ -132,6 +164,13 @@ class LibraryScreen(Screen):
                         books_to_show.append(book)
             else:
                 books_to_show = self.all_books_cache
+
+            if not books_to_show:
+                empty_msg = "Ничего не найдено" if filter_text else "Ваша библиотека пуста.\nНажмите '+' чтобы добавить книгу."
+                lbl = Label(text=empty_msg, color=(0.4, 0.4, 0.4, 1),
+                            font_size=18, halign='center', size_hint_y=None, height=200)
+                self.book_list.add_widget(lbl)
+                return
 
             seen = set()
             for book in books_to_show:
