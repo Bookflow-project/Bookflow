@@ -12,17 +12,21 @@ from kivy.uix.button import Button
 from kivy.uix.filechooser import FileChooserListView
 from kivy.clock import Clock
 from kivy.animation import Animation
+from kivy.core.window import Window
 
 from database import DBManager
 from core import BookParserFactory, BaseMuPDFBook
 
 db = DBManager()
 
+
 class ClickableImage(ButtonBehavior, Image):
     pass
 
+
 class WelcomeScreen(Screen):
     pass
+
 
 class LoginScreen(Screen):
     def do_login(self):
@@ -36,10 +40,12 @@ class LoginScreen(Screen):
             self.reset()
         else:
             self.error_label.text = "Ошибка входа"
+
     def reset(self):
         self.login_input.text = ""
         self.pass_input.text = ""
         self.error_label.text = ""
+
 
 class RegisterScreen(Screen):
     def do_register(self):
@@ -58,15 +64,18 @@ class RegisterScreen(Screen):
             self.reset()
         else:
             self.error_label.text = result
+
     def reset(self):
         self.email_input.text = ""
         self.login_input.text = ""
         self.pass_input.text = ""
 
+
 class LoadDialog(FloatLayout):
     load = ObjectProperty(None)
     cancel = ObjectProperty(None)
     path = StringProperty(os.path.expanduser("~"))
+
 
 class BookItem(BoxLayout):
     title = StringProperty()
@@ -98,6 +107,7 @@ class BookItem(BoxLayout):
     def delete_book(self):
         db.delete_book(self.book_id)
         App.get_running_app().root.get_screen('library').load_books(force=True)
+
 
 class LibraryScreen(Screen):
     _loading = False
@@ -149,7 +159,7 @@ class LibraryScreen(Screen):
                             title_align='center',
                             separator_height=0,
                             padding=0,
-                            background='', 
+                            background='',
                             background_color=(0.2, 0.2, 0.2, 1))
         self._popup.open()
 
@@ -174,6 +184,7 @@ class LibraryScreen(Screen):
         except Exception as e:
             print(f"Error adding book: {e}")
 
+
 class ReaderScreen(Screen):
     current_page = 0
     total_pages = 0
@@ -182,28 +193,54 @@ class ReaderScreen(Screen):
     controls_visible = True
     current_book_id = None
 
+    def on_enter(self, *args):
+        Window.bind(on_keyboard=self._on_keyboard)
+
+    def on_leave(self, *args):
+        Window.unbind(on_keyboard=self._on_keyboard)
+
+    def _on_keyboard(self, window, key, scancode, codepoint, modifier):
+        # 275 - Стрелка вправо, 32 - Пробел
+        if key == 275 or key == 32:
+            self.next_page()
+            return True
+        # 276 - Стрелка влево
+        elif key == 276:
+            self.prev_page()
+            return True
+
+        # 27 - Escape (Выход из книги)
+        elif key == 27:
+            self.close_book()
+            return True
+
+        return False
+
+
     def load_book(self, book_id, file_path):
         self.doc = None
         self.current_book_id = book_id
         self.controls_visible = True
         self.ids.top_bar.opacity = 1
         self.ids.bottom_bar.opacity = 1
-        
+
         self.reset_zoom()
 
         try:
-            try: self.book_image.texture = None
-            except: pass
+            try:
+                self.book_image.texture = None
+            except:
+                pass
 
             self.parser = BookParserFactory.get_parser(file_path)
             if isinstance(self.parser, BaseMuPDFBook):
                 self.doc = self.parser.open_document(file_path)
                 self.total_pages = self.doc.page_count
-                
+
                 saved_page = db.get_book_progress(book_id)
                 if saved_page >= self.total_pages:
                     saved_page = 0
-                
+
                 self.current_page = saved_page
                 self.show_page(self.current_page)
             else:
@@ -255,10 +292,13 @@ class ReaderScreen(Screen):
         anim.start(self.ids.top_bar)
         anim.start(self.ids.bottom_bar)
 
+
 class BookFlowApp(App):
-    current_user_id = None 
+    current_user_id = None
+
     def build(self):
         return Builder.load_file('interface.kv')
+
 
 if __name__ == '__main__':
     BookFlowApp().run()
